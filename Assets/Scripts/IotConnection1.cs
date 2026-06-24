@@ -1,12 +1,13 @@
 using NativeWebSocket;
 using System.Text;
+using System.Threading.Tasks;
 using UnityEngine;
 
 public class IotConnection1 : MonoBehaviour
 {
     [Header("System Mode")]
-    [Tooltip("Check this to manually test visuals in Unity. Uncheck to connect to ESP32.")]
-    public bool simulationMode = true;
+    [Tooltip("Can be changed at runtime via Inspector or UI Toggle.")]
+    public bool simulationMode = false;
 
     [Header("Simulation Controls")]
     [Range(0f, 30f)] public float simulatedFlowRate = 0f;
@@ -21,48 +22,27 @@ public class IotConnection1 : MonoBehaviour
     public float maxFlowRate = 30.0f;
 
     private WebSocket websocket;
+    private bool isConnecting = false;
 
-    async void Start()
+    void Start()
     {
-        // Only attempt to connect to the physical hardware if we are NOT simulating
-        if (!simulationMode)
-        {
-            websocket = new WebSocket("ws://10.112.86.21:81");
-
-            websocket.OnOpen += () => Debug.Log("HoloLens connected to ESP32!");
-            websocket.OnError += (e) => Debug.Log("Error! " + e);
-            websocket.OnClose += (e) => Debug.Log("Connection closed!");
-
-            websocket.OnMessage += (bytes) =>
-            {
-                string jsonString = Encoding.UTF8.GetString(bytes);
-                TelemetryData data = JsonUtility.FromJson<TelemetryData>(jsonString);
-                UpdateTwin(data);
-            };
-
-            await websocket.Connect();
-        }
-        else
-        {
-            Debug.Log("Starting in Simulation Mode. Ignoring ESP32.");
-        }
+        // Initial setup based on default inspector choice
+        HandleModeSwitch();
     }
 
     void Update()
     {
         if (simulationMode)
         {
-            // Create fake telemetry data from the sliders in the Inspector
-            TelemetryData mockData = new TelemetryData();
-            mockData.flow = simulatedFlowRate;
-            mockData.moisture = simulatedMoisture;
-
-            // Feed it to the exact same visual function the ESP32 uses
+            TelemetryData mockData = new TelemetryData
+            {
+                flow = simulatedFlowRate,
+                moisture = simulatedMoisture
+            };
             UpdateTwin(mockData);
         }
         else
         {
-            // NativeWebSocket requires this in the update loop for live data
 #if !UNITY_WEBGL || UNITY_EDITOR
             if (websocket != null && websocket.State == WebSocketState.Open)
             {
@@ -72,9 +52,67 @@ public class IotConnection1 : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Call this method from your HoloLens UI Toggle to switch modes at runtime.
+    /// </summary>
+    public async void ToggleSimulationMode(bool isSimulating)
+    {
+        if (simulationMode == isSimulating) return; // No change
+
+        simulationMode = isSimulating;
+        await HandleModeSwitch();
+    }
+
+    private async Task HandleModeSwitch()
+    {
+        if (!simulationMode)
+        {
+            Debug.Log("Switching to Live IoT Mode. Connecting to ESP32...");
+            await ConnectWebSocket();
+        }
+        else
+        {
+            Debug.Log("Switching to Simulation Mode. Closing ESP32 connection...");
+            await DisconnectWebSocket();
+        }
+    }
+
+    private async Task ConnectWebSocket()
+    {
+        if (isConnecting || (websocket != null && websocket.State == WebSocketState.Open)) return;
+
+        isConnecting = true;
+        websocket = new WebSocket("ws://10.112.86.21:81");
+
+        websocket.OnOpen += () => Debug.Log("<color=green>HoloLens successfully connected to ESP32!</color>");
+        websocket.OnError += (e) => Debug.LogError("WebSocket Error: " + e);
+        websocket.OnClose += (e) => Debug.Log("WebSocket Connection closed.");
+
+        websocket.OnMessage += (bytes) =>
+        {
+            string jsonString = Encoding.UTF8.GetString(bytes);
+            // Debug log to ensure data layout matches your class keys exactly
+            Debug.Log("Received Data: " + jsonString);
+
+            TelemetryData data = JsonUtility.FromJson<TelemetryData>(jsonString);
+            UpdateTwin(data);
+        };
+
+        await websocket.Connect();
+        isConnecting = false;
+    }
+
+    private async Task DisconnectWebSocket()
+    {
+        if (websocket != null && (websocket.State == WebSocketState.Open || websocket.State == WebSocketState.Connecting))
+        {
+            await websocket.Close();
+        }
+    }
+
     void UpdateTwin(TelemetryData data)
     {
-        // --- 1. INFER VALVE ANGLE FROM FLOW RATE ---
+        // 1. Valve Rotation Mechanics
         if (valveHandle != null)
         {
             float flowRatio = Mathf.Clamp01(data.flow / maxFlowRate);
@@ -82,7 +120,7 @@ public class IotConnection1 : MonoBehaviour
             valveHandle.localRotation = Quaternion.Euler(0f, inferredAngle, 0f);
         }
 
-        // --- 2. DYNAMIC SOIL COLOR BLENDING ---
+        // 2. Dynamic Soil Material Blend
         if (soilRenderer != null)
         {
             Color dry = new Color(0.82f, 0.70f, 0.55f);
@@ -92,7 +130,7 @@ public class IotConnection1 : MonoBehaviour
             soilRenderer.material.color = Color.Lerp(dry, wet, targetFactor);
         }
 
-        // --- 3. WATER STREAM FLOW ---
+        // 3. Water Particles / Stream Management
         if (waterStreams != null)
         {
             foreach (var stream in waterStreams)
@@ -107,10 +145,7 @@ public class IotConnection1 : MonoBehaviour
 
     private async void OnApplicationQuit()
     {
-        if (websocket != null && websocket.State != WebSocketState.Closed)
-        {
-            await websocket.Close();
-        }
+        await DisconnectWebSocket();
     }
 }
 
