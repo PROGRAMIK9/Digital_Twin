@@ -19,7 +19,7 @@ An interactive Mixed Reality (MR) spatial application built for and natively dep
 
 ### Spatial & Graphics Pipelines
 
-* **Unity Engine 6 (6000.0.x):** Core environment engine running the Universal Render Pipeline (URP).
+* **Unity Engine 2022:** Core environment engine running the Universal Render Pipeline (URP).
 * **Mixed Reality Toolkit (MRTK v2.8):** Foundation for spatial hand configurations, near-interaction boundaries, and holographic UI mechanics.
 * **OpenXR Plugin:** Configured with Microsoft Hand and Eye Gaze Interaction Profiles for native inputs.
 
