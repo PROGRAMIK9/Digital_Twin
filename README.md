@@ -1,4 +1,4 @@
-# Mixed Reality-Integrated IoT System for Real-Time Environmental and Fluid Management: A Digital Twin Architecture
+# Digital Twin-Based Smart Irrigation: Real-Time Soil and Flow Monitoring
 
 An interactive Mixed Reality (MR) spatial application built for and natively deployed to the Microsoft HoloLens 2. The application visualizes real-time Internet of Things (IoT) telemetry by establishing a low-latency connection with an ESP32 microcontroller network processing physical sensor arrays (soil moisture and fluid flow rates). This architecture overlays real-time diagnostics and predictive mechanical degradation models directly onto real-world infrastructure in a standalone, untethered spatial computing environment.
 
