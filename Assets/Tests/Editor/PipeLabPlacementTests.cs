@@ -16,6 +16,20 @@ namespace PipeLab.Integration.Tests
             Assert.AreEqual(Vector3.one, pose.position);
         }
 
+        [TestCase(2f, 0.5f, 2f)]
+        [TestCase(15f, 1f, 10f)]  // large network
+        [TestCase(0.5f, 3f, 1f)]  // tall network
+        public void FittedNetworkStaysInsideTheView(float x, float y, float z)
+        {
+            float scale = PipeLabProjectRenderer.FitScale(new Vector3(x, y, z), 1f, 18f, 12f);
+            float near = 1f - z * scale;
+            float across = Mathf.Atan(x * scale / near) * Mathf.Rad2Deg, up = Mathf.Atan(y * scale / near) * Mathf.Rad2Deg;
+            Assert.Greater(near, 0f);
+            Assert.LessOrEqual(across, 18.01f);
+            Assert.LessOrEqual(up, 12.01f);
+            Assert.IsTrue(across > 17.9f || up > 11.9f, "should fill the view");
+        }
+
         [Test]
         public void CarryKeepsTheArrangementAroundTheUser()
         {

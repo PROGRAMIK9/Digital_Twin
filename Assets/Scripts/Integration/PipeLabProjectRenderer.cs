@@ -25,14 +25,16 @@ namespace PipeLab.Integration
         [SerializeField] private PipeLabProjectClient projectClient;
         [SerializeField] private Transform contentRoot;
         [Header("First placement")]
-        [SerializeField, Min(0.1f), Tooltip("Largest width of the network in metres. Leaves room for a panel on either side.")]
-        private float headsetWidth = 0.65f;
+        // HoloLens 2 shows about 43 x 29 degrees. The network stays inside this, with a margin.
+        [SerializeField, Range(5f, 40f), Tooltip("Degrees from the middle of the view to the left and right edge of the network.")]
+        private float headsetHalfWidth = 18f;
+        [SerializeField, Range(5f, 40f), Tooltip("Degrees from the middle of the view to the top and bottom of the network.")]
+        private float headsetHalfHeight = 12f;
         [SerializeField, Min(0.1f)] private float desktopWidth = 0.8f;
         [SerializeField, Min(0.1f)] private float maxDepth = 0.6f;
         [SerializeField, Min(0.1f)] private float maxHeight = 0.4f;
         [SerializeField, Min(0.3f), Tooltip("Metres from the eyes to the middle of the network.")]
         private float viewDistance = 1f;
-        [SerializeField, Min(0f)] private float dropBelowEyes = 0.06f;
 
         private sealed class PartView
         {
@@ -281,7 +283,12 @@ namespace PipeLab.Integration
             RemoveStaleParts();
             foreach (PipeLabComponentDto component in snapshot.components)
                 if (IsRenderable(component)) RenderPart(component);
-            if (firstView) PlaceInFrontOfViewer();
+            if (firstView)
+            {
+                PlaceInFrontOfViewer();
+                // The user may have moved since the panels were placed, so bring everything together again.
+                if (PipeLabPlacement.Instance != null) PipeLabPlacement.Instance.PlaceWhenSteady();
+            }
 
             activeIds.Clear();
             if (snapshot.connections != null)
@@ -333,18 +340,30 @@ namespace PipeLab.Integration
         private void PlaceInFrontOfViewer()
         {
             Bounds bounds = ContentBounds();
-            float width = XRSettings.isDeviceActive ? headsetWidth : desktopWidth;
-            float scale = Mathf.Min(width / bounds.size.x, Mathf.Min(maxDepth / bounds.size.z, maxHeight / bounds.size.y));
-            WorldScale = Mathf.Clamp(scale, 0.04f, 0.25f);
+            float scale = Mathf.Min(maxDepth / bounds.size.z, maxHeight / bounds.size.y);
+            scale = Mathf.Min(scale, XRSettings.isDeviceActive
+                ? FitScale(bounds.extents, viewDistance, headsetHalfWidth, headsetHalfHeight)
+                : desktopWidth / bounds.size.x);
+            WorldScale = Mathf.Clamp(scale, 0.01f, 0.25f);
 
             PipeLabPlacement.TryGetHead(out Vector3 eyes, out Quaternion look);
             Pose head = PipeLabPlacement.Upright(eyes, look);
             Vector3 forward = head.forward;
             Quaternion rotation = head.rotation;
-            Vector3 middle = head.position + forward * viewDistance + Vector3.down * dropBelowEyes;
+            Vector3 middle = head.position + forward * viewDistance;
             contentRoot.SetPositionAndRotation(middle - rotation * (bounds.center * WorldScale), rotation);
             if (stage != null) stage.AimSun();
             shadowsCurrent = false;
+        }
+
+        /// <summary>
+        /// Largest scale at which a box, centred at this distance, stays within these angles from the middle of the view.
+        /// Its near side counts, because that looks largest.
+        /// </summary>
+        public static float FitScale(Vector3 extents, float distance, float halfWidthDegrees, float halfHeightDegrees)
+        {
+            float across = Mathf.Tan(halfWidthDegrees * Mathf.Deg2Rad), up = Mathf.Tan(halfHeightDegrees * Mathf.Deg2Rad);
+            return Mathf.Min(distance * across / (extents.x + extents.z * across), distance * up / (extents.y + extents.z * up));
         }
 
         private Bounds ContentBounds()

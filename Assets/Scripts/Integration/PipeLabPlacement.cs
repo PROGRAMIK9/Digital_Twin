@@ -125,9 +125,10 @@ namespace PipeLab.Integration
             if (!paused) hasLastHead = false;
         }
 
-        private void OnOriginUpdated(XRInputSubsystem system) => WaitForHead();
+        private void OnOriginUpdated(XRInputSubsystem system) => PlaceWhenSteady();
 
-        private void WaitForHead()
+        /// <summary>Places everything again as soon as the head is tracked and steady.</summary>
+        internal void PlaceWhenSteady()
         {
             pending = true;
             pendingSince = Time.unscaledTime;
@@ -141,7 +142,7 @@ namespace PipeLab.Integration
             bool jumped = hasLastHead && (position - lastHead).sqrMagnitude > OriginJump * OriginJump && Time.unscaledDeltaTime < 0.2f;
             lastHead = position;
             hasLastHead = true;
-            if (jumped && !pending) WaitForHead();
+            if (jumped && !pending) PlaceWhenSteady();
             if (pending)
             {
                 if (!tracked || jumped) steadySince = -1f;
