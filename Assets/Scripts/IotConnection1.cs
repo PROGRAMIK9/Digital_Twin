@@ -23,6 +23,8 @@ public class IotConnection1 : MonoBehaviour
 
     private WebSocket websocket;
     private bool isConnecting = false;
+    private bool pipeLabFlowActive;
+    private float pipeLabFlowRate;
 
     void Start()
     {
@@ -32,6 +34,11 @@ public class IotConnection1 : MonoBehaviour
 
     void Update()
     {
+        if (pipeLabFlowActive)
+        {
+            UpdateTwin(new TelemetryData { flow = pipeLabFlowRate, moisture = simulatedMoisture });
+            return;
+        }
         if (simulationMode)
         {
             TelemetryData mockData = new TelemetryData
@@ -60,7 +67,20 @@ public class IotConnection1 : MonoBehaviour
         if (simulationMode == isSimulating) return; // No change
 
         simulationMode = isSimulating;
+        if (!simulationMode) pipeLabFlowActive = false;
         await HandleModeSwitch();
+    }
+
+    public async void ApplyPipeLabFlow(float flowRate)
+    {
+        pipeLabFlowRate = Mathf.Max(0f, flowRate);
+        pipeLabFlowActive = true;
+        if (!simulationMode)
+        {
+            simulationMode = true;
+            await DisconnectWebSocket();
+        }
+        UpdateTwin(new TelemetryData { flow = pipeLabFlowRate, moisture = simulatedMoisture });
     }
 
     private async Task HandleModeSwitch()
